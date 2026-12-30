@@ -7,5 +7,5 @@ return [
     'pass' => getenv('MYSQLPASSWORD') ?: '',
 
     'username' => 'prayan',
-    'password' => 'prayan123',
+    'password' => 'Prayan@2026',
 ];
