@@ -52,8 +52,13 @@ function open_database(array $c): array
         $user = trim($c['username'] ?? ''); $pass = $c['password'] ?? '';
         if ($user === '' || strlen($pass) < 8 || strlen($pass) > 72) throw new Problem('Open private/config.php and write a username, and a password with 8 or more letters.', 503);
         if ($pass === FIRST_PASSWORD && !is_local()) throw new Problem('Open private/config.php and change the first password. The sample password is not allowed on the internet.', 503);
-        $db->prepare('INSERT IGNORE INTO owner (id, username, name, password_hash) VALUES (1,?,?,?)')->execute([$user, 'Prayan', password_hash($pass, PASSWORD_BCRYPT)]);
+        $db->prepare('INSERT IGNORE INTO owner (id, username, name, password_hash) VALUES (1,?,?,?)')->execute([$user, 'Pryan', password_hash($pass, PASSWORD_BCRYPT)]);
         $owner = $db->query('SELECT * FROM owner WHERE id=1')->fetch();
+    }
+    /* Corrects the old spelling saved by earlier versions */
+    if ($owner['name'] === 'Prayan') {
+        $db->exec("UPDATE owner SET name='Pryan' WHERE id=1");
+        $owner['name'] = 'Pryan';
     }
     return [$db, $owner];
 }

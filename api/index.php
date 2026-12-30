@@ -1,6 +1,6 @@
 <?php
 /* =====================================================
-   PRAYAN HOME CARE - SERVER
+   PRYAN HOME CARE - SERVER
    Every request comes here: api/index.php?a=ACTION
    Everything needs the owner login.
    ===================================================== */

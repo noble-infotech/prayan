@@ -1,5 +1,5 @@
 /* =====================================================
-   PRAYAN HOME CARE - PAGES
+   PRYAN HOME CARE - PAGES
    LIVE = false (data.js): demo with sample data, nothing is saved.
    LIVE = true: records are saved on the server (api/index.php).
    ===================================================== */
@@ -7,7 +7,7 @@
 const app = document.getElementById("app");
 const toastBox = document.getElementById("toast");
 const viewer = document.getElementById("viewer");
-let loggedIn = false, owner = "Prayan Owner", token = "", nextIds = {};
+let loggedIn = false, owner = "Pryan Owner", token = "", nextIds = {};
 if (!LIVE) try { loggedIn = sessionStorage.getItem("prayan-login") === "yes"; } catch (e) {}
 
 /* ---------- Small helpers ---------- */
@@ -85,8 +85,8 @@ function whatsapp(person, message, label = "WhatsApp") {
   return `<a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/${to}?text=${encodeURIComponent(message)}"
     aria-label="WhatsApp ${esc(person.name)}">${icon("whatsapp")}<span>${label}</span></a>`;
 }
-const waWorker = w => whatsapp(w, `Hello ${w.name}, this is Prayan Home Care.`);
-const waClient = c => whatsapp(c, `Hello ${c.name}, this is Prayan Home Care. About your ${c.service} enquiry (${c.id}).`);
+const waWorker = w => whatsapp(w, `Hello ${w.name}, this is Pryan Home Care.`);
+const waClient = c => whatsapp(c, `Hello ${c.name}, this is Pryan Home Care. About your ${c.service} enquiry (${c.id}).`);
 
 /* ---------- Drawn pictures ---------- */
 function portrait(l) {
@@ -126,7 +126,7 @@ function aadhaarSample(w, side) {
     <text x="170" y="190" font-size="21" font-weight="600" text-anchor="middle" letter-spacing="2">XXXX XXXX ${w.aadhaar}</text>
     <text x="250" y="150" font-size="34" font-weight="600" opacity=".1" text-anchor="middle" transform="rotate(-18 250 150)">SAMPLE</text></svg>`;
 }
-const logo = `<svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 5 19v20a5 5 0 0 0 5 5h28a5 5 0 0 0 5-5V19z" fill="#0a1f44"/><circle cx="24" cy="20" r="5" fill="#fff"/><path d="M12 28c3 0 6 2 8 5h8c2-3 5-5 8-5 0 7-5 11-12 11s-12-4-12-11z" fill="#fff"/></svg>`;
+const logo = `<img class="logo" src="images/logo.webp" width="640" height="549" alt="">`;
 
 /* ---------- Page frame: top bar, and bottom menu on phones ---------- */
 const MENU = [
@@ -156,7 +156,7 @@ function frame(active, content) {
   app.className = "shell";
   app.innerHTML = `
     <header class="topbar"><div class="bar">
-      <a class="brand" href="#/dashboard"><span class="logo-box">${logo}</span><span><b><i>P</i>rayan</b><small>Home Care</small></span></a>
+      <a class="brand" href="#/dashboard">${logo}<span><b><i>P</i>ryan</b><small>Home Care</small></span></a>
       <nav class="topnav" aria-label="Main menu">${MENU.map(m => link(m)).join("")}</nav>
       <div class="finder"><label class="search">${icon("search")}<input id="finder" type="search" autocomplete="off" placeholder="Search..." aria-label="Search workers and clients"></label><div class="drop-box" id="found" aria-live="polite" hidden></div></div>
       <a class="btn btn-gold top-add" href="#/workers/add">${icon("plus")}Add Worker</a>
@@ -214,7 +214,7 @@ function loginPage() {
   app.className = "login";
   app.innerHTML = `
     <main class="login-form"><form novalidate>
-      <div class="site-brand">${logo}<span><b>Prayan Home Care</b><small>Surandai</small></span></div>
+      <div class="site-brand">${logo}<span><b>Pryan Home Care</b><small>Surandai</small></span></div>
       <h1 tabindex="-1">Owner Login</h1>
       <div class="field"><label for="user">Username</label><input id="user" ${LIVE ? 'autocomplete="username"' : 'autocomplete="off" value="owner"'}></div>
       <div class="field"><label for="pass">Password</label><div class="pass"><input id="pass" type="password" ${LIVE ? 'autocomplete="current-password"' : 'autocomplete="off" value="demo1234"'}>
@@ -258,7 +258,7 @@ function dashboardPage() {
   }).join("")}</tbody></table>` : empty("No supply yet", "Supplied workers will show here.");
 
   frame("dashboard", `
-    <section class="welcome"><div class="welcome-text"><p class="over">Prayan Home Care <i></i> Owner Dashboard</p>
+    <section class="welcome"><div class="welcome-text"><p class="over">Pryan Home Care <i></i> Owner Dashboard</p>
         <h1 tabindex="-1" data-title="Dashboard">Welcome, ${esc(owner)}</h1><a class="waiting" href="#/clients?status=Pending">${waiting}<span>${icon("arrow-right")}</span></a></div>
       ${bannerArt}
       <div class="welcome-side"><a class="btn btn-gold" href="#/supply">${icon("arrow-right")}Supply Manpower</a>
@@ -826,7 +826,7 @@ const setClientStatus = c => c.status = needNew(c.id).length ? "Pending"
 const updateBtn = s => `<button class="btn btn-line btn-small" type="button" data-end="${s.id}" aria-label="Update ${s.id}, ${esc(getWorker(s.workerId).name)}">Update</button>`;
 const waLeft = s => {
   const c = getClient(s.clientId);
-  return whatsapp(c, `Hello ${c.name}, this is Prayan Home Care. Your worker ${getWorker(s.workerId).name} has stopped work from ${dateText(s.endDate)}. We will send a new worker soon.`, "Tell client");
+  return whatsapp(c, `Hello ${c.name}, this is Pryan Home Care. Your worker ${getWorker(s.workerId).name} has stopped work from ${dateText(s.endDate)}. We will send a new worker soon.`, "Tell client");
 };
 /* Extra line under the status of a finished supply */
 function endNote(s) {
@@ -954,7 +954,7 @@ function route() {
   window.scrollTo(0, 0);
   $("meta[name=theme-color]").content = loggedIn ? "#ffffff" : "#f7f8fa";
   const h1 = $("h1");
-  document.title = `${h1.dataset.title || h1.textContent} | Prayan Home Care`;
+  document.title = `${h1.dataset.title || h1.textContent} | Pryan Home Care`;
   h1.focus({ preventScroll: true });
 }
 /* Remove the red message when the owner starts correcting the field */

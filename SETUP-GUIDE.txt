@@ -1,4 +1,4 @@
-PRAYAN HOME CARE - HOW TO START
+PRYAN HOME CARE - HOW TO START
 There is no setup page. Tables are made automatically.
 
 A. ON YOUR COMPUTER (XAMPP)

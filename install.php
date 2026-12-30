@@ -25,7 +25,7 @@ if (!$locked && $_SERVER['REQUEST_METHOD'] === 'POST') {
     else try {
         $db = connect($c);
         create_tables($db);
-        $db->prepare('REPLACE INTO owner (id, username, name, password_hash) VALUES (1,?,?,?)')->execute([$v('username'), 'Prayan', password_hash($pass, PASSWORD_BCRYPT)]);
+        $db->prepare('REPLACE INTO owner (id, username, name, password_hash) VALUES (1,?,?,?)')->execute([$v('username'), 'Pryan', password_hash($pass, PASSWORD_BCRYPT)]);
         $done = file_put_contents(CONFIG_FILE, "<?php\nreturn " . var_export($c, true) . ";\n", LOCK_EX) !== false;
         @chmod(CONFIG_FILE, 0600);
         if (!$done) $error = 'The settings file could not be saved in the "private" folder.';
@@ -36,7 +36,7 @@ if (!$locked && $_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $input = fn($k, $label, $d = '', $type = 'text', $hint = '') => '<label>' . $label . '<input name="' . $k . '" type="' . $type . '" autocomplete="' . ($type === 'password' ? 'new-password' : 'off') . '" required value="' . ($type === 'password' ? '' : $h($v($k, $d))) . '">' . ($hint ? "<small>$hint</small>" : '') . '</label>';
 ?><!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Setup | Prayan Home Care</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Setup | Pryan Home Care</title>
 <style>
 *{box-sizing:border-box;margin:0}body{font:15px/1.5 Inter,"Segoe UI",Roboto,Arial,sans-serif;color:#0a1f44;background:#f7f8fa;padding:32px 16px}
 main{max-width:520px;margin:auto;background:#fff;border:1px solid #eaecf0;border-radius:12px;padding:28px}h1{font-size:24px;font-weight:600}h2{font-size:16px;font-weight:600;margin:28px 0 4px}
@@ -46,7 +46,7 @@ small{color:#667085;font-weight:400}button,.go{display:inline-block;margin-top:2
 </style></head><body><main>
 <?php if ($done): ?><h1>Setup is finished</h1><p>You can now log in with the username and password you chose.</p><a class="go" href="./#/login">Open Owner Login</a>
 <?php elseif ($locked): ?><h1>Setup is already done</h1><p>This page is locked.</p><a class="go" href="./#/login">Open Owner Login</a>
-<?php else: ?><h1>Prayan Home Care setup</h1><p>Fill this one time. First create a MySQL database in your hosting panel.</p>
+<?php else: ?><h1>Pryan Home Care setup</h1><p>Fill this one time. First create a MySQL database in your hosting panel.</p>
 <?php if (!$https): ?><p class="bad">This page is not using https. Turn on the free SSL certificate in your hosting panel first, then open this page again with https://</p><?php endif ?>
 <?php if ($error): ?><p class="bad" role="alert"><?= $h($error) ?></p><?php endif ?>
 <form method="post"><h2>Database</h2>
