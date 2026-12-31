@@ -211,8 +211,9 @@ function saveWorker(): string
         'salary' => number('salary', 0, 9999999, 'Enter a correct amount'),
     ];
     $data['whatsapp'] = $data['whatsapp'] ?: $data['phone'];
+    /* A new worker is always Available. Supply and Left from Client change it after that. */
     $busy = $id && row("SELECT id FROM supplies WHERE worker_id=? AND status='Working'", [$id]);
-    $data['status'] = $busy ? 'Working' : pick('status', ['Available', 'Working', 'Leave', 'Not Available']);
+    $data['status'] = !$id ? 'Available' : ($busy ? 'Working' : pick('status', ['Available', 'Left from Client', ...($old['status'] === 'Working' ? ['Working'] : [])]));
     $files = storeFiles(takeFiles());
     if (!$id) return code('W', insert('workers', $data + $files + ['added' => date('Y-m-d')]));
     change('workers', $id, $data + $files);
@@ -300,7 +301,7 @@ function endSupply(): string
     $left = $status === 'Left';
     change('supplies', (int) $s['id'], ['status' => $status, 'end_date' => $end, 'reason' => $left ? pick('reason', REASONS) : '',
         'replace_state' => $left && ($_POST['replace'] ?? '') === 'Yes' ? 'needed' : '']);
-    change('workers', (int) $s['worker_id'], ['status' => 'Available']);
+    change('workers', (int) $s['worker_id'], ['status' => $left ? 'Left from Client' : 'Available']);
     clientStatus((int) $s['client_id']);
     return code('S', $s['id']);
 }
@@ -415,6 +416,8 @@ try {
     $me = fn(bool $in, ?array $o) => ['loggedIn' => $in, 'token' => $_SESSION['token'], 'owner' => $in ? $o['name'] : ''] + ($in ? records() : []);
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        /* Statuses of the earlier version */
+        if ($a === 'me' && $owner) run("UPDATE workers SET status='Available' WHERE status IN ('Leave', 'Not Available')");
         if ($a === 'me') reply($me((bool) $owner, $owner));
         if (!$owner) stop('Please log in', 401);
         session_write_close();

@@ -56,8 +56,8 @@ span.status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; 
 .s-working { background: #dce9fb; color: #124a9c; }
 .s-pending { background: #fff; color: var(--dark); box-shadow: inset 0 0 0 1px var(--field); }
 .s-completed { background: #f2f4f7; color: #5d6679; }
-.s-leave, .s-cancelled { background: #f2f4f7; color: #5d6679; }
-.s-not-available { background: #fff; color: #5d6679; box-shadow: inset 0 0 0 1px var(--field); }
+.s-cancelled { background: #f2f4f7; color: #5d6679; }
+.s-left-from-client { background: #ffedd5; color: #9a3412; }
 .s-left { background: var(--red-soft); color: var(--red); }
 
 /* Frame */

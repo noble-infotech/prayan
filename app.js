@@ -21,7 +21,7 @@ const dateText = s => s ? new Date(s + "T00:00").toLocaleDateString("en-IN", { d
 const getWorker = id => workers.find(w => w.id === id);
 const getClient = id => clients.find(c => c.id === id);
 const nextId = (letter, list) => nextIds[letter] || `PRY-${letter}-${String(Math.max(0, ...list.map(x => +x.id.slice(6))) + 1).padStart(3, "0")}`;
-const status = s => `<span class="status s-${s.toLowerCase().replace(" ", "-")}">${s}</span>`;
+const status = s => `<span class="status s-${s.toLowerCase().replace(/ /g, "-")}">${s}</span>`;
 const or = v => v ? esc(v) : `<span class="muted">Not given</span>`;
 
 function toast(text, undo, ic = "check") {
@@ -289,7 +289,7 @@ const options = (list, chosen, first) => (first ? `<option value="">${first}</op
   list.map(v => `<option ${v === chosen ? "selected" : ""}>${v}</option>`).join("");
 const suggest = (id, list) => `<datalist id="${id}">${list.map(v => `<option value="${v}">`).join("")}</datalist>`;
 
-const WORKER_STATUS = ["Available", "Working", "Leave", "Not Available"];
+const WORKER_STATUS = ["Available", "Working", "Left from Client"];
 const PLACES = ["Surandai", "Tenkasi", "Alangulam", "Kadayanallur", "Pavoorchatram"];
 const QUALIFICATIONS = ["Below 10th", "10th", "12th", "Diploma", "Degree", "Nursing Course"];
 const SALARIES = [["0-9999", "Below 10000"], ["10000-15000", "10000-15000"], ["15000-20000", "15000-20000"], ["20000-", "20000+"]];
@@ -545,7 +545,8 @@ function addWorkerPage(editId) {
         ${choose("workType", "Work type", WORK_TYPES, w.workType)}
         ${choose("workTime", "Work time", WORK_TIMES, w.workTime)}
         ${field("salary", "Expected salary (₹ per month)", `type="number" inputmode="numeric" min="0" max="9999999" ${val(w.salary)}`)}
-        ${busy ? `<div class="field"><span class="label">Status</span><p>${status("Working")} Change this from the Supplied List when the work ends.</p></div>` : pills("status", "Status", WORKER_STATUS, w.status || "Available")}
+        ${!old ? "" : busy ? `<div class="field"><span class="label">Status</span><p>${status("Working")} Change this from the Supplied List when the work ends.</p></div>`
+          : pills("status", "Status", WORKER_STATUS.filter(s => s !== "Working" || w.status === s), w.status)}
         ${upload("photo", "Upload worker photo", w.photo ? "Uploaded. Tap to change." : "Camera or gallery", "image/*")}
         ${upload("aadhaarFront", "Upload Aadhaar front image", w.aadhaarFront ? "Uploaded. Tap to change." : "Photo of the front side", "image/*", "upload-wide")}
         ${upload("aadhaarBack", "Upload Aadhaar back image", w.aadhaarBack ? "Uploaded. Tap to change." : "Photo of the back side", "image/*", "upload-wide")}
@@ -563,7 +564,7 @@ function addWorkerPage(editId) {
     const body = { ...v };
     if (old) body.id = id;
     if (LIVE) for (const input of $$(".upload input", form)) if (input.files[0]) body[input.name] = input.name === "voiceFile" ? input.files[0] : await smallImage(input.files[0]);
-    const saved = await save("worker", body, () => { old ? Object.assign(old, v, files) : workers.push({ ...v, ...files, id, added: day(0), past: [] }); return id; });
+    const saved = await save("worker", body, () => { old ? Object.assign(old, v, files) : workers.push({ ...v, ...files, id, status: "Available", added: day(0), past: [] }); return id; });
     if (!saved) return;
     toast(old ? `${v.name} updated` : `${v.name} added`);
     go("workers/" + saved);
@@ -603,7 +604,7 @@ function workerPage(id) {
     <div class="card person">${photo(w, "photo-big")}
       <div class="person-text"><h1 tabindex="-1">${esc(w.name)}</h1><p class="person-sub">${w.id}</p>
         <p class="person-work"><b>${esc(w.workType)}</b>${status(w.status)}</p></div>
-      <div class="actions">${waWorker(w)}${w.status === "Available" ? `<a class="btn btn-main" href="#/supply?worker=${w.id}">${icon("handshake")}Supply</a>` : ""}${editBtns("workers", w)}</div></div>
+      <div class="actions">${waWorker(w)}${w.status === "Available" ? `<a class="btn btn-main" href="#/supply?worker=${w.id}">${icon("handshake")}Supply</a>` : ""}${supplies.filter(s => s.workerId === id && s.status === "Working").map(leftBtn).join("")}${editBtns("workers", w)}</div></div>
     <div class="two">
       <div><section class="card pad"><h2>Worker details</h2>${facts([
         ["Phone", phoneText(w.phone)], ["WhatsApp", phoneText(w.whatsapp)], ["Age", or(w.age)], ["Gender", esc(w.gender)],
@@ -861,7 +862,7 @@ function supplyPage(q) {
       <section><h2 id="pick-title">Available worker</h2><p class="error" id="worker-err" hidden>Select a worker</p><div class="picks" role="radiogroup" aria-labelledby="pick-title"></div></section>
       <section><h2>Supply details</h2><div class="grid grid-3">${field("date", "Supply date", `type="date" value="${day(0)}"`)}${field("salary", "Salary (₹ per month)", 'type="number" inputmode="numeric" min="0"')}${choose("workTime", "Work time", WORK_TIMES)}</div></section>
       <div class="form-end"><button class="btn btn-main btn-big">${icon("handshake")}Supply</button></div>
-    </form>` : `<div class="card pad">${empty("No available worker", "All workers are working now. Add a new worker to supply.", `<a class="btn btn-main" href="#/workers/add">${icon("plus")}Add Worker</a>`)}</div>`}`);
+    </form>` : `<div class="card pad">${empty("No available worker", "Change a worker to Available, or add a new worker.", `<a class="btn btn-main" href="#/workers/add">${icon("plus")}Add Worker</a>`)}</div>`}`);
   if (!free.length) return;
   const form = $("form"), select = $("#client");
   const drawWorkers = () => {
@@ -935,7 +936,8 @@ const LEFT_REASONS = ["Family reason", "Health problem", "Salary problem", "Got 
 const needNew = clientId => supplies.filter(s => s.replace === "needed" && (!clientId || s.clientId === clientId));
 const setClientStatus = c => c.status = needNew(c.id).length ? "Pending"
   : supplies.some(s => s.clientId === c.id && s.status === "Working") ? "Supplied" : "Completed";
-const updateBtn = s => `<button class="btn btn-line btn-small" type="button" data-end="${s.id}" aria-label="Update ${s.id}, ${esc(getWorker(s.workerId).name)}">Update</button>`;
+const leftBtn = s => `<button class="btn btn-danger btn-small" type="button" data-left="${s.id}" aria-label="${esc(getWorker(s.workerId).name)} left from client">Left from Client</button>`;
+const updateBtn = s => `<button class="btn btn-line btn-small" type="button" data-end="${s.id}" aria-label="Update ${s.id}, ${esc(getWorker(s.workerId).name)}">Update</button>${leftBtn(s)}`;
 const waLeft = s => {
   const c = getClient(s.clientId);
   return whatsapp(c, `Hello ${c.name}, this is Pryan Home Care. Your worker ${getWorker(s.workerId).name} has stopped work from ${dateText(s.endDate)}. We will send a new worker soon.`, "Tell client");
@@ -956,13 +958,14 @@ function alerts(clientId) {
 }
 
 const ender = document.getElementById("ender");
-function openEnder(s) {
+/* hasLeft = opened from the "Left from Client" button, so the status is not asked again */
+function openEnder(s, hasLeft) {
   const c = getClient(s.clientId), w = getWorker(s.workerId), today = day(0);
-  ender.innerHTML = `<form class="ender" novalidate><h2 id="ender-title">Update work status</h2>
+  ender.innerHTML = `<form class="ender" novalidate><h2 id="ender-title">${hasLeft ? "Left from Client" : "Update work status"}</h2>
     <p><b>${esc(w.name)}</b> is working for <b>${esc(c.name)}</b></p>
-    ${pills("status", "Status now", ["Working", "Left", "Completed"], "Working")}
-    <div class="only-ended" hidden>${field("endDate", "Last working date", `type="date" value="${today < s.date ? s.date : today}" min="${s.date}" max="${today < s.date ? s.date : today}"`)}</div>
-    <div class="only-left" hidden>${choose("reason", "Why did the worker leave?", LEFT_REASONS)}
+    ${hasLeft ? `<input type="hidden" name="status" value="Left">` : pills("status", "Status now", ["Working", "Left", "Completed"], "Working")}
+    <div class="only-ended" ${hasLeft ? "" : "hidden"}>${field("endDate", "Last working date", `type="date" value="${today < s.date ? s.date : today}" min="${s.date}" max="${today < s.date ? s.date : today}"`)}</div>
+    <div class="only-left" ${hasLeft ? "" : "hidden"}>${choose("reason", "Why did the worker leave?", LEFT_REASONS)}
       ${pills("replace", "Does the client need a new worker?", ["Yes", "No"], "Yes")}</div>
     <div class="ender-end"><button class="btn btn-line" type="button" data-close>Cancel</button><button class="btn btn-main">Save</button></div></form>`;
   const form = $("form", ender);
@@ -978,7 +981,7 @@ function openEnder(s) {
     const v = values(form), left = v.status === "Left";
     if (!await save("end", { ...v, id: s.id }, () => {
       Object.assign(s, { status: v.status, endDate: v.endDate, reason: left ? v.reason : "", replace: left && v.replace === "Yes" ? "needed" : "" });
-      w.status = "Available";
+      w.status = left ? "Left from Client" : "Available";
       setClientStatus(c);
       return s.id;
     })) return;
@@ -1031,9 +1034,10 @@ const suits = (w, c) => w.status === "Available" && w.workType === c.service && 
 
 ender.addEventListener("click", e => { if (e.target === ender || e.target.closest("[data-close]")) ender.close(); });
 app.addEventListener("click", e => {
-  const end = e.target.closest("[data-end]"), no = e.target.closest("[data-noneed]"), del = e.target.closest("[data-remove]");
+  const end = e.target.closest("[data-end]"), gone = e.target.closest("[data-left]"), no = e.target.closest("[data-noneed]"), del = e.target.closest("[data-remove]");
   if (del) openRemove(del.dataset.remove);
   if (end) openEnder(supplies.find(s => s.id === end.dataset.end));
+  if (gone) openEnder(supplies.find(s => s.id === gone.dataset.left), true);
   if (no) {
     const id = no.dataset.noneed, name = getClient(supplies.find(x => x.id === id).clientId).name;
     const setNeed = on => save("need", { id, on: on ? 1 : 0 }, () => {
