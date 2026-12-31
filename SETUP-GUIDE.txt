@@ -8,7 +8,7 @@ Make the file private/config.php with your own details:
 <?php
 return [
     'host' => 'localhost',
-    'name' => 'prayan_db',
+    'name' => 'pryan_db',
     'user' => 'root',
     'pass' => '',
     'username' => 'YOUR USERNAME',

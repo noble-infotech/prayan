@@ -8,7 +8,7 @@ const app = document.getElementById("app");
 const toastBox = document.getElementById("toast");
 const viewer = document.getElementById("viewer");
 let loggedIn = false, owner = "Pryan Owner", token = "", nextIds = {}, commonToken = "";
-if (!LIVE) try { loggedIn = sessionStorage.getItem("prayan-login") === "yes"; } catch (e) {}
+if (!LIVE) try { loggedIn = sessionStorage.getItem("pryan-login") === "yes"; } catch (e) {}
 
 /* ---------- Small helpers ---------- */
 const $ = (sel, box = document) => box.querySelector(sel);
@@ -45,7 +45,7 @@ function sync(data) {
 async function api(action, body) {
   let res, data;
   try {
-    res = await fetch("api/index.php?a=" + action, body ? { method: "POST", headers: { "X-Prayan-Token": token }, body: toForm(body) } : { cache: "no-store" });
+    res = await fetch("api/index.php?a=" + action, body ? { method: "POST", headers: { "X-Pryan-Token": token }, body: toForm(body) } : { cache: "no-store" });
     data = await res.json();
   } catch (e) { throw new Error("Cannot reach the server. Check the internet and try again."); }
   if (res.status === 401) { loggedIn = false; route(); }
@@ -202,7 +202,7 @@ async function setLogin(on, values) {
   loggedIn = on;
   if (LIVE && !on) [workers, clients, supplies, links].forEach(list => list.length = 0);
   Object.keys(saved).forEach(k => saved[k] = {});
-  if (!LIVE) try { on ? sessionStorage.setItem("prayan-login", "yes") : sessionStorage.removeItem("prayan-login"); } catch (e) {}
+  if (!LIVE) try { on ? sessionStorage.setItem("pryan-login", "yes") : sessionStorage.removeItem("pryan-login"); } catch (e) {}
   go(on ? "dashboard" : "login");
 }
 const heading = (title, right = "") => `<div class="page-head"><h1 tabindex="-1">${title}</h1>${right}</div>`;

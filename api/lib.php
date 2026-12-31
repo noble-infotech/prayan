@@ -5,7 +5,8 @@ declare(strict_types=1);
 const PRIVATE_DIR = __DIR__ . '/../private';
 const CONFIG_FILE = PRIVATE_DIR . '/config.php';
 const UPLOAD_DIR  = PRIVATE_DIR . '/uploads';
-const FIRST_PASSWORD = 'prayan123';
+const SAMPLE_PASSWORDS = ['pryan123', 'prayan123']; /* never allowed on the internet */
+const OLD_SPELLING = 'prayan'; /* corrected to pryan in the saved owner, and still accepted as username */
 
 class Problem extends Exception {}
 
@@ -61,14 +62,15 @@ function open_database(array $c): array
     if (!$owner) {
         $user = trim($c['username'] ?? ''); $pass = $c['password'] ?? '';
         if ($user === '' || strlen($pass) < 8 || strlen($pass) > 72) throw new Problem('Write the first username, and a password with 8 or more letters, in private/config.php (or in OWNER_USERNAME and OWNER_PASSWORD on Railway).', 503);
-        if ($pass === FIRST_PASSWORD && !is_local()) throw new Problem('Open private/config.php and change the first password. The sample password is not allowed on the internet.', 503);
+        if (in_array($pass, SAMPLE_PASSWORDS, true) && !is_local()) throw new Problem('Open private/config.php and change the first password. The sample password is not allowed on the internet.', 503);
         $db->prepare('INSERT IGNORE INTO owner (id, username, name, password_hash) VALUES (1,?,?,?)')->execute([$user, 'Pryan', password_hash($pass, PASSWORD_BCRYPT)]);
         $owner = $db->query('SELECT * FROM owner WHERE id=1')->fetch();
     }
     /* Corrects the old spelling saved by earlier versions */
-    if ($owner['name'] === 'Prayan') {
-        $db->exec("UPDATE owner SET name='Pryan' WHERE id=1");
-        $owner['name'] = 'Pryan';
+    foreach (['name' => 'Pryan', 'username' => 'pryan'] as $column => $right) {
+        if (strtolower($owner[$column]) !== OLD_SPELLING) continue;
+        $db->prepare("UPDATE owner SET $column=? WHERE id=1")->execute([$right]);
+        $owner[$column] = $right;
     }
     return [$db, $owner];
 }

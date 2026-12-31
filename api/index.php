@@ -360,13 +360,14 @@ function login(): void
     if ((int) row('SELECT COUNT(*) AS n FROM login_tries WHERE ip=?', [$ip])['n'] >= 8) stop('Too many wrong tries. Please wait 15 minutes.', 429);
     $o = row('SELECT * FROM owner WHERE id=1');
     $user = is_string($_POST['username'] ?? null) ? trim($_POST['username']) : '';
+    if (strtolower($user) === OLD_SPELLING) $user = 'pryan';
     $pass = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
     $right = $o && password_verify($pass, $o['password_hash']);
     if (!$right || mb_strtolower($user) !== mb_strtolower($o['username'])) {
         insert('login_tries', ['ip' => $ip, 'tried_at' => date('Y-m-d H:i:s')]);
         stop('Username or password is wrong', 403);
     }
-    if ($pass === FIRST_PASSWORD && !is_local()) stop('The sample password is not allowed on the internet. Read SETUP-GUIDE.txt.', 403);
+    if (in_array($pass, SAMPLE_PASSWORDS, true) && !is_local()) stop('The sample password is not allowed on the internet. Read SETUP-GUIDE.txt.', 403);
     run('DELETE FROM login_tries WHERE ip=?', [$ip]);
     session_regenerate_id(true);
     $_SESSION = ['owner' => mark($o['password_hash']), 'seen' => time(), 'token' => bin2hex(random_bytes(32))];
@@ -387,7 +388,7 @@ $stored = []; $unused = []; $db = null;
 try {
     $config = settings() ?? stop('The database settings are missing. Read SETUP-GUIDE.txt.', 503);
     try { [$db, $first] = open_database($config); }
-    catch (PDOException $e) { error_log('Prayan: ' . $e->getMessage()); stop(database_problem($e), 503); }
+    catch (PDOException $e) { error_log('Pryan: ' . $e->getMessage()); stop(database_problem($e), 503); }
 
     $a = is_string($_GET['a'] ?? null) ? $_GET['a'] : '';
 
@@ -402,7 +403,7 @@ try {
 
     $https = ($_SERVER['HTTPS'] ?? 'off') !== 'off' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
     ini_set('session.gc_maxlifetime', (string) IDLE_SECONDS);
-    session_name('prayan');
+    session_name('pryan');
     session_start(['use_strict_mode' => 1, 'cookie_httponly' => 1, 'cookie_samesite' => 'Strict', 'cookie_secure' => $https ? 1 : 0]);
     $_SESSION['token'] ??= bin2hex(random_bytes(32));
     $owner = null;
@@ -423,7 +424,7 @@ try {
     }
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') stop('Not found', 404);
     if (!$_POST && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 1024) stop('The files are too big. Use smaller files.', 413);
-    if (!hash_equals($_SESSION['token'], $_SERVER['HTTP_X_PRAYAN_TOKEN'] ?? '')) stop('Page is old. Refresh and try again.', 419);
+    if (!hash_equals($_SESSION['token'], $_SERVER['HTTP_X_PRYAN_TOKEN'] ?? '')) stop('Page is old. Refresh and try again.', 419);
 
     if ($a === 'login') { login(); reply($me(true, row('SELECT * FROM owner WHERE id=1'))); }
     if ($a === 'logout') { $_SESSION = ['token' => bin2hex(random_bytes(32))]; session_regenerate_id(true); reply($me(false, null)); }
@@ -446,6 +447,6 @@ try {
     if ($db && $db->inTransaction()) $db->rollBack();
     removeFiles($stored);
     if ($e instanceof Problem) reply(['error' => $e->getMessage()], $e->getCode());
-    error_log('Prayan: ' . $e);
+    error_log('Pryan: ' . $e);
     reply(['error' => 'Something went wrong on the server. Please try again.'], 500);
 }
