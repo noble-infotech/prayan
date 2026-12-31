@@ -52,9 +52,9 @@ function open_database(array $c): array
         $db = connect($c);
     }
     try {
-        $db->query('SELECT 1 FROM client_links LIMIT 1')->fetchAll(); /* the newest table */
+        $db->query('SELECT common FROM client_links LIMIT 1')->fetchAll(); /* the newest table */
     } catch (PDOException $e) {
-        if ($e->getCode() !== '42S02') throw $e;
+        if (!in_array($e->getCode(), ['42S02', '42S22'], true)) throw $e;
         create_tables($db);
     }
     $owner = $db->query('SELECT * FROM owner WHERE id=1')->fetch();
@@ -118,5 +118,7 @@ function create_tables(PDO $db): void
     /* One private form link for each client. client_id is filled when the client sends the form. */
     $db->exec("CREATE TABLE IF NOT EXISTS client_links (
         id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, token CHAR(32) NOT NULL UNIQUE, name VARCHAR(100) NOT NULL, phone CHAR(10) NOT NULL DEFAULT '',
-        created DATE NOT NULL, client_id INT UNSIGNED NULL) $end");
+        created DATE NOT NULL, client_id INT UNSIGNED NULL, common TINYINT NOT NULL DEFAULT 0) $end");
+    /* Adds the column to a table made by the first version of client links */
+    if (!$db->query("SHOW COLUMNS FROM client_links LIKE 'common'")->fetch()) $db->exec('ALTER TABLE client_links ADD common TINYINT NOT NULL DEFAULT 0');
 }

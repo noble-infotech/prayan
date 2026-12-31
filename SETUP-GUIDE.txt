@@ -33,4 +33,5 @@ FORGOT THE LOGIN PASSWORD?
 
 CLIENT LINKS
 Clients page > Client Links > Create Link. Send it by WhatsApp.
-One link is for one client. It works one time, for 30 days.
+A link for one client works one time, for 30 days.
+The common link works for everybody until you stop it.

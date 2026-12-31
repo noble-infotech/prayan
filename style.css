@@ -363,6 +363,8 @@ textarea { resize: vertical; display: block; }
 
 /* Client links, and the form a client sees */
 .link-new { margin-bottom: 20px; }
+.link-text { margin: 14px 0; } p.link-text { padding: 10px 12px; background: var(--side); border: 1px solid var(--line); border-radius: 8px; }
+div.link-text { margin-bottom: 0; }
 .link-fields { display: grid; grid-template-columns: 1fr 1fr auto; gap: 16px; align-items: start; margin-top: 16px; }
 .link-fields .btn { margin-top: 27px; min-height: 44px; }
 .row.link-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }

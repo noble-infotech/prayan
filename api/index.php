@@ -17,6 +17,7 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const SOUND_TYPES = ['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/x-hx-aac-adts', 'audio/ogg', 'application/ogg', 'audio/wav', 'audio/x-wav', 'audio/webm', 'audio/amr', 'audio/3gpp', 'video/mp4', 'video/webm', 'video/3gpp'];
 const IDLE_SECONDS = 8 * 3600;
 const LINK_DAYS = 30;
+const COMMON_PER_DAY = 100; /* stops someone from filling the list with false forms */
 
 function stop(string $message, int $code = 422): never { throw new Problem($message, $code); }
 function reply(array $data, int $code = 200): never
@@ -182,7 +183,8 @@ function records(): array
         ], run('SELECT c.*, EXISTS(SELECT 1 FROM client_links l WHERE l.client_id=c.id) AS by_link FROM clients c WHERE deleted=0 ORDER BY id')->fetchAll()),
         'links' => array_map(fn($l) => ['id' => (int) $l['id'], 'token' => $l['token'], 'name' => $l['name'], 'phone' => $l['phone'], 'created' => $l['created'],
             'lastDay' => lastDay($l), 'expired' => lastDay($l) < date('Y-m-d'), 'clientId' => $l['client_id'] ? code('C', $l['client_id']) : '',
-        ], run('SELECT * FROM client_links ORDER BY id DESC')->fetchAll()),
+        ], run("SELECT * FROM client_links WHERE name<>'' ORDER BY id DESC")->fetchAll()),
+        'common' => row("SELECT token FROM client_links WHERE name=''")['token'] ?? '',
         'supplies' => array_map(fn($s) => [
             'id' => code('S', $s['id']), 'clientId' => code('C', $s['client_id']), 'workerId' => code('W', $s['worker_id']), 'date' => $s['supply_date'], 'endDate' => $s['end_date'] ?? '',
             'salary' => $s['salary'], 'workTime' => $s['work_time'], 'status' => $s['status'], 'reason' => $s['reason'], 'replace' => $s['replace_state'],
@@ -309,24 +311,34 @@ function newLink(): string
 {
     return (string) insert('client_links', ['token' => bin2hex(random_bytes(16)), 'name' => text('name', 100, 'Enter the client name'), 'phone' => phone('phone'), 'created' => date('Y-m-d')]);
 }
-function removeLink(): string
+/* One link for everybody. It is the row without a name. A new one stops the old one. */
+function commonLink(): string
 {
-    if (!run('DELETE FROM client_links WHERE id=? AND client_id IS NULL', [(int) text('id', 10)])->rowCount()) stop('This form was already received. Refresh the page.');
+    run("DELETE FROM client_links WHERE name=''");
+    if (($_POST['on'] ?? '') === '1') insert('client_links', ['token' => bin2hex(random_bytes(16)), 'name' => '', 'created' => date('Y-m-d')]);
     return '';
 }
-/* The link opens the empty form only. It never shows saved details of any client, and it works one time. */
+function removeLink(): string
+{
+    if (!run("DELETE FROM client_links WHERE id=? AND client_id IS NULL AND name<>''", [(int) text('id', 10)])->rowCount()) stop('This form was already received. Refresh the page.');
+    return '';
+}
+/* The link opens the empty form only. It never shows saved details of any client. A client's own link works one time, the common link many times. */
 function openLink(mixed $token, string $lock = ''): array
 {
     $l = is_string($token) && preg_match('/^[a-f0-9]{32}$/', $token) ? row("SELECT * FROM client_links WHERE token=? $lock", [$token]) : null;
     if (!$l) stop('This link is not correct or was cancelled. Please ask Pryan Home Care for a new link.', 404);
     if ($l['client_id']) stop('Your details were already sent. Pryan Home Care will contact you.', 409);
-    if (lastDay($l) < date('Y-m-d')) stop('This link is too old. Please ask Pryan Home Care for a new link.', 410);
+    if ($l['name'] !== '' && lastDay($l) < date('Y-m-d')) stop('This link is too old. Please ask Pryan Home Care for a new link.', 410);
     return $l;
 }
 function sendForm(): void
 {
     $l = openLink($_POST['link'] ?? '', 'FOR UPDATE');
-    change('client_links', (int) $l['id'], ['client_id' => newClient()]);
+    if ($l['name'] !== '') { change('client_links', (int) $l['id'], ['client_id' => newClient()]); return; }
+    if ((int) row("SELECT COUNT(*) AS n FROM client_links WHERE common=1 AND created=?", [date('Y-m-d')])['n'] >= COMMON_PER_DAY) stop('Too many forms were sent today. Please try again tomorrow.', 429);
+    $id = newClient();
+    insert('client_links', ['token' => bin2hex(random_bytes(16)), 'name' => text('name', 100), 'phone' => phone('phone'), 'created' => date('Y-m-d'), 'client_id' => $id, 'common' => 1]);
 }
 
 /* ---------- Login ---------- */
@@ -412,7 +424,7 @@ try {
 
     $actions = [
         'worker' => saveWorker(...), 'client' => saveClient(...), 'supply' => supply(...), 'end' => endSupply(...), 'need' => setNeed(...),
-        'link' => newLink(...), 'removeLink' => removeLink(...),
+        'link' => newLink(...), 'removeLink' => removeLink(...), 'commonLink' => commonLink(...),
         'removeWorker' => fn() => removeRecord('workers', 'W'), 'removeClient' => fn() => removeRecord('clients', 'C'),
     ];
     $do = $actions[$a] ?? stop('Not found', 404);

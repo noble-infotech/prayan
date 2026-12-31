@@ -7,7 +7,7 @@
 const app = document.getElementById("app");
 const toastBox = document.getElementById("toast");
 const viewer = document.getElementById("viewer");
-let loggedIn = false, owner = "Pryan Owner", token = "", nextIds = {};
+let loggedIn = false, owner = "Pryan Owner", token = "", nextIds = {}, commonToken = "";
 if (!LIVE) try { loggedIn = sessionStorage.getItem("prayan-login") === "yes"; } catch (e) {}
 
 /* ---------- Small helpers ---------- */
@@ -38,6 +38,7 @@ function sync(data) {
   if (data.token) token = data.token;
   if (data.owner) owner = data.owner;
   if (data.next) nextIds = data.next;
+  if ("common" in data) commonToken = data.common;
   if ("loggedIn" in data) loggedIn = data.loggedIn;
   Object.entries({ workers, clients, supplies, links }).forEach(([key, list]) => { if (data[key]) list.splice(0, list.length, ...data[key]); });
 }
@@ -741,6 +742,7 @@ function clientPage(id) {
 
 /* ---------- Client links: the owner makes one link for each client ---------- */
 const linkUrl = l => location.href.split("#")[0] + "#/form/" + l.token;
+const waCommon = () => whatsapp({ name: "common link", phone: "" }, `Hello, this is Pryan Home Care. If you need a worker, please open this link, fill your details and press Submit: ${linkUrl({ token: commonToken })}`);
 const waLink = l => whatsapp(l, `Hello ${l.name}, this is Pryan Home Care. Please open this link, fill your details and press Submit: ${linkUrl(l)}`);
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); }
@@ -752,9 +754,19 @@ async function copyText(text) {
   }
   toast("Link copied");
 }
+function askDelete(title, text, button, action, body, done) {
+  ender.innerHTML = `<div class="ender"><h2 id="ender-title">${title}</h2><p>${text}</p>
+    <div class="ender-end"><button class="btn btn-line" type="button" data-close>Cancel</button><button class="btn btn-danger" type="button" data-yes>${button}</button></div></div>`;
+  $("[data-yes]", ender).onclick = async () => { const ok = await save(action, body, () => ""); ender.close(); if (ok) { linksPage(); toast(done); } };
+  ender.showModal();
+}
 function linksPage() {
   frame("clients", `${backLink("clients", "Clients")}${heading("Client Links")}
-    <form class="card pad link-new" novalidate><h2>New link</h2><p class="hint">Make one link for each client. The client fills the form, and the details come to your Clients list.</p>
+    <section class="card pad link-new"><h2>Common link</h2><p class="hint">One link for everybody. No name or phone needed. Many clients can use it, and all details come to your Clients list.</p>
+      ${commonToken ? `<p class="link-text">${esc(linkUrl({ token: commonToken }))}</p>
+      <div class="actions">${waCommon()}<button class="btn btn-main" type="button" id="common-copy">${icon("link")}Copy link</button><button class="btn btn-danger" type="button" id="common-off">Stop this link</button></div>`
+      : `<div class="actions link-text"><button class="btn btn-main" type="button" id="common-on">${icon("link")}Create Common Link</button></div>`}</section>
+    <form class="card pad link-new" novalidate><h2>Link for one client</h2><p class="hint">Works one time, only for this client. The client's name shows in the form already.</p>
       <div class="link-fields">${field("name", "Client name", 'autocomplete="off" maxlength="100"')}${field("phone", "Phone", phoneAttrs, `<p class="hint">Opens their WhatsApp directly</p>`)}
       <button class="btn btn-main">${icon("link")}Create Link</button></div></form>
     ${links.length ? `<ul class="rows card">${links.map(l => `<li class="row link-row" data-link="${l.id}">
@@ -764,7 +776,10 @@ function linksPage() {
       <div class="actions">${l.clientId ? `<a class="btn btn-line" href="#/clients/${l.clientId}">View details</a>`
         : `${l.expired ? "" : `${waLink(l)}<button class="btn btn-line" type="button" data-copy>Copy link</button>`}<button class="btn btn-danger" type="button" data-cancel aria-label="Delete the link of ${esc(l.name)}">Delete</button>`}</div></li>`).join("")}</ul>`
       : `<div class="card">${empty("No links yet", "Links you make will show here.")}</div>`}`);
-  const form = $("form.link-new");
+  const form = $("form.link-new"), common = { on: $("#common-on"), copy: $("#common-copy"), off: $("#common-off") };
+  if (common.on) common.on.onclick = async () => { if (await save("commonLink", { on: 1 }, () => "")) { linksPage(); toast("Common link is ready"); } };
+  if (common.copy) common.copy.onclick = () => copyText(linkUrl({ token: commonToken }));
+  if (common.off) common.off.onclick = () => askDelete("Stop the common link?", "It will stop working for everybody who has it. You can make a new one after this.", "Stop link", "commonLink", { on: 0 }, "Common link stopped");
   form.onsubmit = async e => {
     e.preventDefault();
     if (!check(form, { name: "Enter the client name" })) return;
@@ -776,12 +791,7 @@ function linksPage() {
   $$("[data-link]").forEach(li => {
     const l = links.find(x => x.id === +li.dataset.link), copy = $("[data-copy]", li), cancel = $("[data-cancel]", li);
     if (copy) copy.onclick = () => copyText(linkUrl(l));
-    if (cancel) cancel.onclick = () => {
-      ender.innerHTML = `<div class="ender"><h2 id="ender-title">Delete the link of ${esc(l.name)}?</h2><p>The link will stop working for the client.</p>
-        <div class="ender-end"><button class="btn btn-line" type="button" data-close>Cancel</button><button class="btn btn-danger" type="button" data-yes>Delete</button></div></div>`;
-      $("[data-yes]", ender).onclick = async () => { const ok = await save("removeLink", { id: l.id }, () => ""); ender.close(); if (ok) { linksPage(); toast("Link deleted"); } };
-      ender.showModal();
-    };
+    if (cancel) cancel.onclick = () => askDelete(`Delete the link of ${esc(l.name)}?`, "The link will stop working for the client.", "Delete", "removeLink", { id: l.id }, "Link deleted");
   });
 }
 
