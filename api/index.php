@@ -220,12 +220,20 @@ function saveWorker(): string
     $unused = array_values(array_intersect_key($old, $files));
     return code('W', $id);
 }
+/* A service from the list, or the client's own words after choosing Other */
+function service(): string
+{
+    if (($_POST['service'] ?? '') !== 'Other') return pick('service', WORK_TYPES);
+    $own = text('serviceOther', 40, 'Enter the service needed');
+    foreach (WORK_TYPES as $t) if (mb_strtolower($t) === mb_strtolower($own)) return $t;
+    return $own;
+}
 /* The client details from the form, used for the owner and for the client link */
 function clientData(): array
 {
     $data = [
         'name' => text('name', 100, 'Enter the name'), 'phone' => phone('phone', 'Enter the phone number'), 'whatsapp' => phone('whatsapp'),
-        'address' => text('address', 500), 'place' => text('place', 100), 'service' => pick('service', WORK_TYPES), 'gender' => pick('gender', GENDERS),
+        'address' => text('address', 500), 'place' => text('place', 100), 'service' => service(), 'gender' => pick('gender', GENDERS),
         'work_time' => pick('workTime', WORK_TIMES), 'salary' => number('salary', 0, 9999999, 'Enter a correct amount'), 'start_date' => dateOf('startDate'), 'notes' => text('notes', 1000),
     ];
     $data['whatsapp'] = $data['whatsapp'] ?: $data['phone'];

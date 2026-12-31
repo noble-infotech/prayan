@@ -654,11 +654,11 @@ function clientsPage(query) {
     key: "clients", noun: "client", data: clients, query, placeholder: "Search client ID, name or phone",
     top: heading("Clients", `<div class="actions"><a class="btn btn-line" href="#/links">${icon("link")}Client Links</a><a class="btn btn-main" href="#/clients/add">${icon("plus")}Add Client</a></div>`),
     selects: [
-      ["service", "Service needed", WORK_TYPES.map(same)], ["gender", "Male / Female", [["Male", "Male worker"], ["Female", "Female worker"]]],
+      ["service", "Service needed", [...WORK_TYPES, "Other"].map(same)], ["gender", "Male / Female", [["Male", "Male worker"], ["Female", "Female worker"]]],
       ["time", "Work time", WORK_TIMES.map(same)], ["status", "Status", [same("Pending"), ["Supplied", "Worker Supplied"], same("Completed"), same("Cancelled")]],
       ["place", "Place", [...PLACES, "Other"].map(same)], ["salary", "Salary offered", SALARIES],
       ["when", "Start date", [["today", "Today"], ["week", "This week"], ["month", "This month"], ["date", "Custom date"]]]],
-    test: (c, f) => matches(f.text, [c.id, c.name], c.phone) && (!f.service || c.service === f.service) && (!f.gender || c.gender === f.gender)
+    test: (c, f) => matches(f.text, [c.id, c.name], c.phone) && (!f.service || (f.service === "Other" ? isOther(c.service) : c.service === f.service)) && (!f.gender || c.gender === f.gender)
       && (!f.time || c.workTime === f.time) && (!f.status || c.status === f.status) && placeIs(c.place, f.place) && inRange(c.salary, f.salary) && dateIs(c.startDate, f),
     sorts: {
       "New client first": newFirst(clients),
@@ -674,13 +674,23 @@ function clientsPage(query) {
 
 /* ---------- 7. Add client, and edit client ---------- */
 /* The same fields for the owner and for the client link */
+const isOther = service => !!service && !WORK_TYPES.includes(service);
+const serviceNeeded = form => form.elements.service.value === "Other" ? { serviceOther: "Enter the service needed" } : {};
+function wireService(form) {
+  form.elements.service.onchange = () => {
+    const other = form.elements.service.value === "Other";
+    $("#service-own", form).hidden = !other;
+    if (other) form.elements.serviceOther.focus();
+  };
+}
 const clientFields = (c, startDate, who = "Male / Female") => `
         ${field("name", "Name", `autocomplete="off" maxlength="100" ${val(c.name)}`)}
         ${field("phone", "Phone", `${phoneAttrs} ${val(c.phone)}`)}
         ${field("whatsapp", "WhatsApp", `${phoneAttrs} ${val(c.whatsapp)}`, `<p class="hint">Leave empty if same as phone</p>`)}
         ${area("address", "Address", 'maxlength="500"', c.address)}
-        ${field("place", "Place", `autocomplete="off" maxlength="100" list="place-list" ${val(c.place)}`, suggest("place-list", PLACES))}
-        ${choose("service", "Service needed", WORK_TYPES, c.service)}
+        ${field("place", "Place", `autocomplete="off" maxlength="100" ${val(c.place)}`)}
+        ${choose("service", "Service needed", [...WORK_TYPES, "Other"], isOther(c.service) ? "Other" : c.service)}
+        <div id="service-own" ${isOther(c.service) ? "" : "hidden"}>${field("serviceOther", "Which service?", `autocomplete="off" maxlength="40" placeholder="Example: Gardener" ${val(isOther(c.service) ? c.service : "")}`)}</div>
         ${pills("gender", who, ["Female", "Male"], c.gender || "Female")}
         ${choose("workTime", "Work time", WORK_TIMES, c.workTime)}
         ${field("salary", "Salary (₹ per month)", `type="number" inputmode="numeric" min="0" max="9999999" ${val(c.salary)}`)}
@@ -700,9 +710,10 @@ function addClientPage(editId) {
       <div class="form-end"><button class="btn btn-main">Submit</button><a class="btn btn-line" href="#/${back}">Cancel</a></div>
     </form>`);
   const form = $("form");
+  wireService(form);
   form.onsubmit = async e => {
     e.preventDefault();
-    if (!check(form, { name: "Enter the client name", phone: "Enter the phone number" })) return;
+    if (!check(form, { name: "Enter the client name", phone: "Enter the phone number", ...serviceNeeded(form) })) return;
     const v = values(form);
     v.phone = cleanPhone(v.phone); v.whatsapp = cleanPhone(v.whatsapp) || v.phone;
     const saved = await save("client", old ? { ...v, id } : v, () => {
@@ -809,9 +820,10 @@ async function clientForm(link) {
   publicPage(`<form class="card one" novalidate><h1 tabindex="-1">Tell us what you need</h1><p class="hint">Fill your details and press Submit. We will contact you.</p>
     <div class="fields">${clientFields(known, "", "Male or female worker")}</div><div class="form-end"><button class="btn btn-main">Submit</button></div></form>`);
   const form = $("form");
+  wireService(form);
   form.onsubmit = async e => {
     e.preventDefault();
-    if (!check(form, { name: "Enter your name", phone: "Enter your phone number" })) return;
+    if (!check(form, { name: "Enter your name", phone: "Enter your phone number", ...serviceNeeded(form) })) return;
     const v = values(form);
     if (!await save("sendForm", { ...v, phone: cleanPhone(v.phone), whatsapp: cleanPhone(v.whatsapp), link }, () => "")) return;
     publicNote("Thank you", "Your details were sent. Pryan Home Care will contact you soon.", "check");
