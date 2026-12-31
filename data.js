@@ -15,4 +15,4 @@ function day(offset) {
 const WORK_TYPES = ["Home Nurse", "Elder Care", "Patient Care", "House Maid", "Cook", "Baby Care", "Driver", "Security Guard", "Office Staff", "Hospital Attender"];
 const WORK_TIMES = ["Day Shift", "Night Shift", "12 Hours", "24 Hours Live-in", "Part Time"];
 
-const workers = [], clients = [], supplies = [];
+const workers = [], clients = [], supplies = [], links = [];

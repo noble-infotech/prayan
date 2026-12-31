@@ -12,6 +12,16 @@ class Problem extends Exception {}
 ini_set('display_errors', '0');
 date_default_timezone_set('Asia/Kolkata');
 
+/* Settings: private/config.php on a computer or Hostinger, or the variables of the hosting service (Railway) */
+function settings(): ?array
+{
+    if (is_file(CONFIG_FILE)) return require CONFIG_FILE;
+    $v = fn(string $k, string $d = '') => getenv($k) ?: $d;
+    if ($v('MYSQLHOST') === '') return null;
+    return ['host' => $v('MYSQLHOST') . ':' . $v('MYSQLPORT', '3306'), 'name' => $v('MYSQLDATABASE'), 'user' => $v('MYSQLUSER'), 'pass' => $v('MYSQLPASSWORD'),
+        'username' => $v('OWNER_USERNAME'), 'password' => $v('OWNER_PASSWORD')];
+}
+
 function connect(array $c): PDO
 {
     [$host, $port] = explode(':', $c['host'], 2) + [1 => '3306'];
@@ -42,15 +52,15 @@ function open_database(array $c): array
         $db = connect($c);
     }
     try {
-        $owner = $db->query('SELECT * FROM owner WHERE id=1')->fetch();
+        $db->query('SELECT 1 FROM client_links LIMIT 1')->fetchAll(); /* the newest table */
     } catch (PDOException $e) {
         if ($e->getCode() !== '42S02') throw $e;
         create_tables($db);
-        $owner = false;
     }
+    $owner = $db->query('SELECT * FROM owner WHERE id=1')->fetch();
     if (!$owner) {
         $user = trim($c['username'] ?? ''); $pass = $c['password'] ?? '';
-        if ($user === '' || strlen($pass) < 8 || strlen($pass) > 72) throw new Problem('Open private/config.php and write a username, and a password with 8 or more letters.', 503);
+        if ($user === '' || strlen($pass) < 8 || strlen($pass) > 72) throw new Problem('Write the first username, and a password with 8 or more letters, in private/config.php (or in OWNER_USERNAME and OWNER_PASSWORD on Railway).', 503);
         if ($pass === FIRST_PASSWORD && !is_local()) throw new Problem('Open private/config.php and change the first password. The sample password is not allowed on the internet.', 503);
         $db->prepare('INSERT IGNORE INTO owner (id, username, name, password_hash) VALUES (1,?,?,?)')->execute([$user, 'Pryan', password_hash($pass, PASSWORD_BCRYPT)]);
         $owner = $db->query('SELECT * FROM owner WHERE id=1')->fetch();
@@ -105,4 +115,8 @@ function create_tables(PDO $db): void
         status VARCHAR(20) NOT NULL, reason VARCHAR(60) NOT NULL DEFAULT '',
         replace_state VARCHAR(10) NOT NULL DEFAULT '', replaced_by INT UNSIGNED NULL,
         FOREIGN KEY (client_id) REFERENCES clients(id), FOREIGN KEY (worker_id) REFERENCES workers(id)) $end");
+    /* One private form link for each client. client_id is filled when the client sends the form. */
+    $db->exec("CREATE TABLE IF NOT EXISTS client_links (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, token CHAR(32) NOT NULL UNIQUE, name VARCHAR(100) NOT NULL, phone CHAR(10) NOT NULL DEFAULT '',
+        created DATE NOT NULL, client_id INT UNSIGNED NULL) $end");
 }

@@ -39,7 +39,7 @@ function sync(data) {
   if (data.owner) owner = data.owner;
   if (data.next) nextIds = data.next;
   if ("loggedIn" in data) loggedIn = data.loggedIn;
-  Object.entries({ workers, clients, supplies }).forEach(([key, list]) => { if (data[key]) list.splice(0, list.length, ...data[key]); });
+  Object.entries({ workers, clients, supplies, links }).forEach(([key, list]) => { if (data[key]) list.splice(0, list.length, ...data[key]); });
 }
 async function api(action, body) {
   let res, data;
@@ -61,7 +61,7 @@ function toForm(values) {
 async function save(action, values, demo) {
   if (!LIVE) return demo();
   if (save.busy) return;
-  save.busy = true;
+  save.busy = true; save.count = (save.count || 0) + 1;
   document.body.classList.add("saving");
   try { return (await api(action, values)).id || "ok"; }
   catch (e) { toast(e.message, null, "x"); }
@@ -81,7 +81,7 @@ async function smallImage(file) {
 /* Sample people have dummy numbers, so WhatsApp opens with the message
    but without a number. Newly added people open their own chat. */
 function whatsapp(person, message, label = "WhatsApp") {
-  const to = person.sample ? "" : "91" + (person.whatsapp || person.phone);
+  const number = person.whatsapp || person.phone, to = person.sample || !number ? "" : "91" + number;
   return `<a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/${to}?text=${encodeURIComponent(message)}"
     aria-label="WhatsApp ${esc(person.name)}">${icon("whatsapp")}<span>${label}</span></a>`;
 }
@@ -146,7 +146,7 @@ function bellMenu() {
   const line = (to, title, text, cls = "") => `<a class="note ${cls}" href="#/${to}"><b>${esc(title)}</b><small>${esc(text)}</small></a>`;
   const list = [
     ...need.map(s => line(`supply?client=${s.clientId}&amp;replace=${s.id}`, getClient(s.clientId).name, `${getWorker(s.workerId).name} left. New worker needed.`, "urgent")),
-    ...waiting.slice(0, 5).map(c => line(`clients/${c.id}`, c.name, `Waiting for ${c.service}`))];
+    ...waiting.slice(0, 5).map(c => line(`clients/${c.id}`, c.name, `${c.byLink ? "Sent the form. " : ""}Waiting for ${c.service}`))];
   return drop("bell-menu", list.length ? `Alerts, ${need.length + waiting.length} open` : "Alerts, none", `${icon("bell")}${list.length ? "<i></i>" : ""}`,
     `<h2>Alerts</h2>${list.join("") || `<p class="none">No alerts now</p>`}`);
 }
@@ -199,7 +199,7 @@ async function setLogin(on, values) {
   if (LIVE && !await save(on ? "login" : "logout", values || { bye: 1 })) return;
   toastBox.classList.remove("show");
   loggedIn = on;
-  if (LIVE && !on) [workers, clients, supplies].forEach(list => list.length = 0);
+  if (LIVE && !on) [workers, clients, supplies, links].forEach(list => list.length = 0);
   Object.keys(saved).forEach(k => saved[k] = {});
   if (!LIVE) try { on ? sessionStorage.setItem("prayan-login", "yes") : sessionStorage.removeItem("prayan-login"); } catch (e) {}
   go(on ? "dashboard" : "login");
@@ -651,7 +651,7 @@ function wireVoice(w) {
 function clientsPage(query) {
   filterPage({
     key: "clients", noun: "client", data: clients, query, placeholder: "Search client ID, name or phone",
-    top: heading("Clients", `<a class="btn btn-main" href="#/clients/add">${icon("plus")}Add Client</a>`),
+    top: heading("Clients", `<div class="actions"><a class="btn btn-line" href="#/links">${icon("link")}Client Links</a><a class="btn btn-main" href="#/clients/add">${icon("plus")}Add Client</a></div>`),
     selects: [
       ["service", "Service needed", WORK_TYPES.map(same)], ["gender", "Male / Female", [["Male", "Male worker"], ["Female", "Female worker"]]],
       ["time", "Work time", WORK_TIMES.map(same)], ["status", "Status", [same("Pending"), ["Supplied", "Worker Supplied"], same("Completed"), same("Cancelled")]],
@@ -672,6 +672,19 @@ function clientsPage(query) {
 }
 
 /* ---------- 7. Add client, and edit client ---------- */
+/* The same fields for the owner and for the client link */
+const clientFields = (c, startDate, who = "Male / Female") => `
+        ${field("name", "Name", `autocomplete="off" maxlength="100" ${val(c.name)}`)}
+        ${field("phone", "Phone", `${phoneAttrs} ${val(c.phone)}`)}
+        ${field("whatsapp", "WhatsApp", `${phoneAttrs} ${val(c.whatsapp)}`, `<p class="hint">Leave empty if same as phone</p>`)}
+        ${area("address", "Address", 'maxlength="500"', c.address)}
+        ${field("place", "Place", `autocomplete="off" maxlength="100" list="place-list" ${val(c.place)}`, suggest("place-list", PLACES))}
+        ${choose("service", "Service needed", WORK_TYPES, c.service)}
+        ${pills("gender", who, ["Female", "Male"], c.gender || "Female")}
+        ${choose("workTime", "Work time", WORK_TIMES, c.workTime)}
+        ${field("salary", "Salary (₹ per month)", `type="number" inputmode="numeric" min="0" max="9999999" ${val(c.salary)}`)}
+        ${field("startDate", "Start date", `type="date" ${val(startDate)}`)}
+        ${area("notes", "Notes", 'placeholder="Anything the worker should know" maxlength="1000"', c.notes)}`;
 function addClientPage(editId) {
   const old = editId && getClient(editId);
   if (editId && !old) return missing("clients", "Client");
@@ -680,17 +693,7 @@ function addClientPage(editId) {
   frame("clients", `${backLink(back, old ? "Client details" : "Clients")}
     <form class="card one" novalidate>${heading(old ? "Edit Client" : "Add Client", `<span class="idtag">${id}</span>`)}
       <div class="fields">
-        ${field("name", "Name", `autocomplete="off" maxlength="100" ${val(c.name)}`)}
-        ${field("phone", "Phone", `${phoneAttrs} ${val(c.phone)}`)}
-        ${field("whatsapp", "WhatsApp", `${phoneAttrs} ${val(c.whatsapp)}`, `<p class="hint">Leave empty if same as phone</p>`)}
-        ${area("address", "Address", 'maxlength="500"', c.address)}
-        ${field("place", "Place", `autocomplete="off" maxlength="100" list="place-list" ${val(c.place)}`, suggest("place-list", PLACES))}
-        ${choose("service", "Service needed", WORK_TYPES, c.service)}
-        ${pills("gender", "Male / Female", ["Female", "Male"], c.gender || "Female")}
-        ${choose("workTime", "Work time", WORK_TIMES, c.workTime)}
-        ${field("salary", "Salary (₹ per month)", `type="number" inputmode="numeric" min="0" max="9999999" ${val(c.salary)}`)}
-        ${field("startDate", "Start date", `type="date" ${val(old ? c.startDate : day(1))}`)}
-        ${area("notes", "Notes", 'placeholder="Anything the worker should know" maxlength="1000"', c.notes)}
+        ${clientFields(c, old ? c.startDate : day(1))}
         ${!old ? "" : busy ? `<div class="field"><span class="label">Status</span><p>${status("Supplied")} Change this from the Supplied List when the work ends.</p></div>` : pills("status", "Status", ["Pending", "Completed", "Cancelled"], c.status)}
       </div>
       <div class="form-end"><button class="btn btn-main">Submit</button><a class="btn btn-line" href="#/${back}">Cancel</a></div>
@@ -727,7 +730,7 @@ function clientPage(id) {
       <section class="card pad"><h2>Client details</h2>${facts([
         ["Phone", phoneText(c.phone)], ["WhatsApp", phoneText(c.whatsapp)], ["Place", or(c.place)], ["Address", or(c.address)],
         ["Service needed", esc(c.service)], ["Male / Female", esc(c.gender)], ["Work time", esc(c.workTime)],
-        ["Salary", c.salary ? rupees(c.salary) + " per month" : or("")], ["Start date", c.startDate ? dateText(c.startDate) : or("")], ["Notes", or(c.notes)]])}</section>
+        ["Salary", c.salary ? rupees(c.salary) + " per month" : or("")], ["Start date", c.startDate ? dateText(c.startDate) : or("")], ["Notes", or(c.notes)], ...(c.byLink ? [["Received", "Client filled the form on " + dateText(c.enquiryDate)]] : [])])}</section>
       <section class="card pad"><h2>Supplied manpower</h2>${given.length ? given.map(s => {
         const w = getWorker(s.workerId);
         return `<article class="given"><header>${photo(w)}<div class="who"><a href="#/workers/${w.id}">${esc(w.name)}</a><small>${w.id}</small></div>${status(s.status)}</header>
@@ -735,6 +738,93 @@ function clientPage(id) {
       }).join("") : empty("No worker supplied yet", "Select a worker for this client.", supplyBtn)}</section>
     </div>`);
 }
+
+/* ---------- Client links: the owner makes one link for each client ---------- */
+const linkUrl = l => location.href.split("#")[0] + "#/form/" + l.token;
+const waLink = l => whatsapp(l, `Hello ${l.name}, this is Pryan Home Care. Please open this link, fill your details and press Submit: ${linkUrl(l)}`);
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {
+    const box = document.createElement("textarea");
+    box.value = text; document.body.append(box); box.select();
+    const done = document.execCommand("copy"); box.remove();
+    if (!done) return prompt("Copy this link", text);
+  }
+  toast("Link copied");
+}
+function linksPage() {
+  frame("clients", `${backLink("clients", "Clients")}${heading("Client Links")}
+    <form class="card pad link-new" novalidate><h2>New link</h2><p class="hint">Make one link for each client. The client fills the form, and the details come to your Clients list.</p>
+      <div class="link-fields">${field("name", "Client name", 'autocomplete="off" maxlength="100"')}${field("phone", "Phone", phoneAttrs, `<p class="hint">Opens their WhatsApp directly</p>`)}
+      <button class="btn btn-main">${icon("link")}Create Link</button></div></form>
+    ${links.length ? `<ul class="rows card">${links.map(l => `<li class="row link-row" data-link="${l.id}">
+      <div class="who"><b>${esc(l.name)}</b><small>${l.phone ? phoneText(l.phone) : "No phone"}</small></div>
+      <div class="need">${l.clientId ? `<span class="status s-available">Received</span>` : l.expired ? `<span class="status s-completed">Too old</span>` : `<span class="status s-pending">Not filled yet</span>`}
+        <small>${l.clientId ? l.clientId : l.expired ? "Make a new link" : "Works until " + dateText(l.lastDay)}</small></div>
+      <div class="actions">${l.clientId ? `<a class="btn btn-line" href="#/clients/${l.clientId}">View details</a>`
+        : `${l.expired ? "" : `${waLink(l)}<button class="btn btn-line" type="button" data-copy>Copy link</button>`}<button class="btn btn-danger" type="button" data-cancel aria-label="Delete the link of ${esc(l.name)}">Delete</button>`}</div></li>`).join("")}</ul>`
+      : `<div class="card">${empty("No links yet", "Links you make will show here.")}</div>`}`);
+  const form = $("form.link-new");
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (!check(form, { name: "Enter the client name" })) return;
+    const v = values(form);
+    if (!await save("link", { name: v.name, phone: cleanPhone(v.phone) }, () => "")) return;
+    linksPage();
+    toast(`Link for ${v.name} is ready. Send it now.`);
+  };
+  $$("[data-link]").forEach(li => {
+    const l = links.find(x => x.id === +li.dataset.link), copy = $("[data-copy]", li), cancel = $("[data-cancel]", li);
+    if (copy) copy.onclick = () => copyText(linkUrl(l));
+    if (cancel) cancel.onclick = () => {
+      ender.innerHTML = `<div class="ender"><h2 id="ender-title">Delete the link of ${esc(l.name)}?</h2><p>The link will stop working for the client.</p>
+        <div class="ender-end"><button class="btn btn-line" type="button" data-close>Cancel</button><button class="btn btn-danger" type="button" data-yes>Delete</button></div></div>`;
+      $("[data-yes]", ender).onclick = async () => { const ok = await save("removeLink", { id: l.id }, () => ""); ender.close(); if (ok) { linksPage(); toast("Link deleted"); } };
+      ender.showModal();
+    };
+  });
+}
+
+/* ---------- The form a client sees from the link. No login and no menu. ---------- */
+const publicPage = content => {
+  app.className = "public";
+  app.innerHTML = `<main><div class="site-brand">${logo}<span><b>Pryan Home Care</b><small>Manpower Supply</small></span></div>${content}</main>`;
+};
+const publicNote = (title, text, ic) => publicPage(`<div class="card public-note"><span class="bell ${ic === "check" ? "bell-ok" : ""}">${icon(ic)}</span><h1 tabindex="-1">${title}</h1><p>${esc(text)}</p></div>`);
+async function clientForm(link) {
+  publicPage(`<p class="public-wait">Opening the form...</p>`);
+  let known;
+  try { known = await api("form&link=" + encodeURIComponent(link)); }
+  catch (e) { return publicNote("Form not open", e.message, "x"); }
+  publicPage(`<form class="card one" novalidate><h1 tabindex="-1">Tell us what you need</h1><p class="hint">Fill your details and press Submit. We will contact you.</p>
+    <div class="fields">${clientFields(known, "", "Male or female worker")}</div><div class="form-end"><button class="btn btn-main">Submit</button></div></form>`);
+  const form = $("form");
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (!check(form, { name: "Enter your name", phone: "Enter your phone number" })) return;
+    const v = values(form);
+    if (!await save("sendForm", { ...v, phone: cleanPhone(v.phone), whatsapp: cleanPhone(v.whatsapp), link }, () => "")) return;
+    publicNote("Thank you", "Your details were sent. Pryan Home Care will contact you soon.", "check");
+    window.scrollTo(0, 0); $("h1").focus({ preventScroll: true });
+  };
+}
+/* While the application is open, look for new forms every minute */
+async function news() {
+  if (!LIVE || !loggedIn || save.busy || document.hidden) return;
+  const count = save.count, had = new Set(clients.map(c => c.id));
+  let data;
+  try { const res = await fetch("api/index.php?a=news", { cache: "no-store" }); if (!res.ok) return; data = await res.json(); } catch (e) { return; }
+  if (!loggedIn || save.busy || save.count !== count) return;
+  const fresh = data.clients.filter(c => c.byLink && !had.has(c.id));
+  if (!fresh.length) return;
+  sync(data);
+  const page = location.hash.replace(/^#\/?/, "").split("?")[0], typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if (["", "dashboard", "clients", "links"].includes(page) && !ender.open && !typing) { const y = scrollY; route(); window.scrollTo(0, y); }
+  else if ($(".bell-menu") && !$(".bell-menu").open) $(".bell-menu").outerHTML = bellMenu();
+  toast(fresh.length > 1 ? `${fresh.length} clients sent their forms` : `${fresh[0].name} sent the form`, null, "bell");
+}
+setInterval(news, 60000);
+document.addEventListener("visibilitychange", news);
 
 /* ---------- 9. Supply manpower ---------- */
 function supplyPage(q) {
@@ -945,9 +1035,11 @@ function route() {
   if (ender.open) ender.close();
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
   const [page, sub, more] = path.split("/"), q = new URLSearchParams(query);
+  if (LIVE && page === "form") { document.title = "Client Form | Pryan Home Care"; return clientForm(sub); }
   if (!loggedIn) loginPage();
   else if (page === "workers") sub === "add" ? addWorkerPage() : more === "edit" ? addWorkerPage(sub) : sub ? workerPage(sub) : workersPage(q);
   else if (page === "clients") sub === "add" ? addClientPage() : more === "edit" ? addClientPage(sub) : sub ? clientPage(sub) : clientsPage(q);
+  else if (LIVE && page === "links") linksPage();
   else if (page === "supply") supplyPage(q);
   else if (page === "supplied") suppliedPage(q);
   else dashboardPage();
@@ -963,7 +1055,12 @@ document.addEventListener("input", e => {
   if (error) { error.hidden = true; e.target.setAttribute("aria-invalid", "false"); }
 });
 viewer.onclick = e => { if (e.target === viewer || e.target.closest(".viewer-close")) viewer.close(); };
-window.addEventListener("hashchange", route);
+const isForm = () => /^#\/?form\//.test(location.hash);
+let started = !LIVE;
+window.addEventListener("hashchange", () => started || isForm() ? route() : start());
 /* The live application first asks the server who is logged in */
-if (!LIVE) route();
-else api("me").then(route, e => { app.innerHTML = `<div class="offline"><b>${esc(e.message)}</b><a class="btn btn-main" href="">Try again</a></div>`; });
+function start() {
+  if (!LIVE || isForm()) return route();
+  api("me").then(() => { started = true; route(); }, e => { app.innerHTML = `<div class="offline"><b>${esc(e.message)}</b><a class="btn btn-main" href="">Try again</a></div>`; });
+}
+start();

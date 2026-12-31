@@ -1,32 +1,36 @@
 PRYAN HOME CARE - HOW TO START
 There is no setup page. Tables are made automatically.
+Never put private/config.php on GitHub. It has your passwords.
 
-A. ON YOUR COMPUTER (XAMPP)
-1. Start MySQL in the XAMPP Control Panel.
-2. Open the application in the browser. The login page opens.
-   Username: prayan
-   Password: prayan123
-3. Change the password from the owner menu (top right).
+A. ON YOUR COMPUTER (XAMPP) OR HOSTINGER
+Make the file private/config.php with your own details:
 
-B. ON HOSTINGER
-Needs PHP 8.1 or newer, MySQL and SSL (https).
-1. Turn on SSL for the domain.
-2. Create a MySQL database and user in hPanel.
-3. Upload the zip to public_html and extract it. Move ALL files from
-   the folder (also .htaccess and .user.ini) into public_html.
-4. In File Manager, edit private/config.php:
-   write the database name, user and password, and choose your own
-   first username and password. prayan123 is refused on the internet.
-5. Open https://your-domain/private/uploads/check.txt
-   It must NOT open. If you can read it, contact hosting support
-   before adding Aadhaar images.
-6. Open https://your-domain and log in.
+<?php
+return [
+    'host' => 'localhost',
+    'name' => 'prayan_db',
+    'user' => 'root',
+    'pass' => '',
+    'username' => 'YOUR USERNAME',
+    'password' => 'YOUR PASSWORD (8 or more letters)',
+];
+
+The username and password here are used only when the database is new.
+After that, change the password inside the application.
+
+B. ON RAILWAY
+No config file is needed. The application service needs these variables:
+MYSQLHOST, MYSQLPORT, MYSQLDATABASE, MYSQLUSER, MYSQLPASSWORD
+For a new database, also add OWNER_USERNAME and OWNER_PASSWORD.
+Attach a volume at /var/www/html/private/uploads, or photos are lost
+at every update.
 
 FORGOT THE LOGIN PASSWORD?
-1. Write a new first username and password in private/config.php.
-2. In phpMyAdmin, open the "owner" table and delete its one row.
+1. Write a new username and password in private/config.php
+   (Railway: OWNER_USERNAME and OWNER_PASSWORD).
+2. In the database, delete the one row in the "owner" table.
 3. Log in with the new details. Workers and clients stay safe.
 
-UPDATING LATER
-Never delete or replace the "private" folder. Your settings, worker
-photos and Aadhaar images are inside it.
+CLIENT LINKS
+Clients page > Client Links > Create Link. Send it by WhatsApp.
+One link is for one client. It works one time, for 30 days.

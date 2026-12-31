@@ -2,7 +2,8 @@
 /* =====================================================
    PRYAN HOME CARE - SERVER
    Every request comes here: api/index.php?a=ACTION
-   Everything needs the owner login.
+   Everything needs the owner login, except the client form:
+   a client opens it with the private link from the owner.
    ===================================================== */
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
@@ -15,6 +16,7 @@ const FILES = ['photo' => 'photo', 'aadhaarFront' => 'aadhaar_front', 'aadhaarBa
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const SOUND_TYPES = ['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/x-hx-aac-adts', 'audio/ogg', 'application/ogg', 'audio/wav', 'audio/x-wav', 'audio/webm', 'audio/amr', 'audio/3gpp', 'video/mp4', 'video/webm', 'video/3gpp'];
 const IDLE_SECONDS = 8 * 3600;
+const LINK_DAYS = 30;
 
 function stop(string $message, int $code = 422): never { throw new Problem($message, $code); }
 function reply(array $data, int $code = 200): never
@@ -176,8 +178,11 @@ function records(): array
         'clients' => array_map(fn($c) => [
             'id' => code('C', $c['id']), 'name' => $c['name'], 'phone' => $c['phone'], 'whatsapp' => $c['whatsapp'], 'address' => $c['address'], 'place' => $c['place'],
             'service' => $c['service'], 'gender' => $c['gender'], 'workTime' => $c['work_time'], 'salary' => $c['salary'] ?? '', 'startDate' => $c['start_date'] ?? '',
-            'notes' => $c['notes'], 'status' => $c['status'], 'enquiryDate' => $c['enquiry_date'],
-        ], run('SELECT * FROM clients WHERE deleted=0 ORDER BY id')->fetchAll()),
+            'notes' => $c['notes'], 'status' => $c['status'], 'enquiryDate' => $c['enquiry_date'], 'byLink' => (bool) $c['by_link'],
+        ], run('SELECT c.*, EXISTS(SELECT 1 FROM client_links l WHERE l.client_id=c.id) AS by_link FROM clients c WHERE deleted=0 ORDER BY id')->fetchAll()),
+        'links' => array_map(fn($l) => ['id' => (int) $l['id'], 'token' => $l['token'], 'name' => $l['name'], 'phone' => $l['phone'], 'created' => $l['created'],
+            'lastDay' => lastDay($l), 'expired' => lastDay($l) < date('Y-m-d'), 'clientId' => $l['client_id'] ? code('C', $l['client_id']) : '',
+        ], run('SELECT * FROM client_links ORDER BY id DESC')->fetchAll()),
         'supplies' => array_map(fn($s) => [
             'id' => code('S', $s['id']), 'clientId' => code('C', $s['client_id']), 'workerId' => code('W', $s['worker_id']), 'date' => $s['supply_date'], 'endDate' => $s['end_date'] ?? '',
             'salary' => $s['salary'], 'workTime' => $s['work_time'], 'status' => $s['status'], 'reason' => $s['reason'], 'replace' => $s['replace_state'],
@@ -213,17 +218,24 @@ function saveWorker(): string
     $unused = array_values(array_intersect_key($old, $files));
     return code('W', $id);
 }
-function saveClient(): string
+/* The client details from the form, used for the owner and for the client link */
+function clientData(): array
 {
-    $id = isset($_POST['id']) ? idOf('id', 'C') : 0;
-    if ($id) find('clients', $id);
     $data = [
-        'name' => text('name', 100, 'Enter the client name'), 'phone' => phone('phone', 'Enter the phone number'), 'whatsapp' => phone('whatsapp'),
+        'name' => text('name', 100, 'Enter the name'), 'phone' => phone('phone', 'Enter the phone number'), 'whatsapp' => phone('whatsapp'),
         'address' => text('address', 500), 'place' => text('place', 100), 'service' => pick('service', WORK_TYPES), 'gender' => pick('gender', GENDERS),
         'work_time' => pick('workTime', WORK_TIMES), 'salary' => number('salary', 0, 9999999, 'Enter a correct amount'), 'start_date' => dateOf('startDate'), 'notes' => text('notes', 1000),
     ];
     $data['whatsapp'] = $data['whatsapp'] ?: $data['phone'];
-    if (!$id) return code('C', insert('clients', $data + ['status' => 'Pending', 'enquiry_date' => date('Y-m-d')]));
+    return $data;
+}
+function newClient(): int { return insert('clients', clientData() + ['status' => 'Pending', 'enquiry_date' => date('Y-m-d')]); }
+function saveClient(): string
+{
+    if (!isset($_POST['id'])) return code('C', newClient());
+    $id = idOf('id', 'C');
+    find('clients', $id);
+    $data = clientData();
     if (!row("SELECT id FROM supplies WHERE client_id=? AND status='Working'", [$id])) {
         $data['status'] = pick('status', ['Pending', 'Completed', 'Cancelled']);
         if ($data['status'] !== 'Pending') run("UPDATE supplies SET replace_state='' WHERE client_id=? AND replace_state='needed'", [$id]);
@@ -243,7 +255,10 @@ function removeRecord(string $table, string $letter): string
     if ($table === 'workers') {
         $unused = array_values(array_intersect_key($old, array_flip(FILES)));
         $blank += array_fill_keys(array_values(FILES), '') + ['qualification' => '', 'experience' => '', 'age' => null];
-    } else $blank += ['notes' => ''];
+    } else {
+        $blank += ['notes' => ''];
+        run('DELETE FROM client_links WHERE client_id=?', [$id]);
+    }
     change($table, $id, $blank);
     return '';
 }
@@ -288,6 +303,32 @@ function setNeed(): string
     return code('S', $s['id']);
 }
 
+/* ---------- Client links ---------- */
+function lastDay(array $link): string { return date('Y-m-d', strtotime($link['created'] . ' +' . LINK_DAYS . ' days')); }
+function newLink(): string
+{
+    return (string) insert('client_links', ['token' => bin2hex(random_bytes(16)), 'name' => text('name', 100, 'Enter the client name'), 'phone' => phone('phone'), 'created' => date('Y-m-d')]);
+}
+function removeLink(): string
+{
+    if (!run('DELETE FROM client_links WHERE id=? AND client_id IS NULL', [(int) text('id', 10)])->rowCount()) stop('This form was already received. Refresh the page.');
+    return '';
+}
+/* The link opens the empty form only. It never shows saved details of any client, and it works one time. */
+function openLink(mixed $token, string $lock = ''): array
+{
+    $l = is_string($token) && preg_match('/^[a-f0-9]{32}$/', $token) ? row("SELECT * FROM client_links WHERE token=? $lock", [$token]) : null;
+    if (!$l) stop('This link is not correct or was cancelled. Please ask Pryan Home Care for a new link.', 404);
+    if ($l['client_id']) stop('Your details were already sent. Pryan Home Care will contact you.', 409);
+    if (lastDay($l) < date('Y-m-d')) stop('This link is too old. Please ask Pryan Home Care for a new link.', 410);
+    return $l;
+}
+function sendForm(): void
+{
+    $l = openLink($_POST['link'] ?? '', 'FOR UPDATE');
+    change('client_links', (int) $l['id'], ['client_id' => newClient()]);
+}
+
 /* ---------- Login ---------- */
 /* Changing the password logs out every other phone and computer */
 function mark(string $hash): string { return hash('sha256', $hash); }
@@ -324,10 +365,20 @@ function password(array $owner): void
 /* ---------- Start ---------- */
 $stored = []; $unused = []; $db = null;
 try {
-    if (!is_file(CONFIG_FILE)) stop('The file private/config.php is missing', 503);
-    $config = require CONFIG_FILE;
+    $config = settings() ?? stop('The database settings are missing. Read SETUP-GUIDE.txt.', 503);
     try { [$db, $first] = open_database($config); }
     catch (PDOException $e) { error_log('Prayan: ' . $e->getMessage()); stop(database_problem($e), 503); }
+
+    $a = is_string($_GET['a'] ?? null) ? $_GET['a'] : '';
+
+    /* The client form. No login and no session: the private link is the key. */
+    if ($a === 'form') { $l = openLink($_GET['link'] ?? ''); reply(['name' => $l['name'], 'phone' => $l['phone']]); }
+    if ($a === 'sendForm' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $db->beginTransaction();
+        sendForm();
+        $db->commit();
+        reply(['ok' => true]);
+    }
 
     $https = ($_SERVER['HTTPS'] ?? 'off') !== 'off' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
     ini_set('session.gc_maxlifetime', (string) IDLE_SECONDS);
@@ -337,17 +388,17 @@ try {
     $owner = null;
     if (isset($_SESSION['owner'])) {
         $o = $first;
-        if ( hash_equals(mark($o['password_hash']), $_SESSION['owner']) && time() - $_SESSION['seen'] < IDLE_SECONDS) { $owner = $o; $_SESSION['seen'] = time(); }
+        if ( hash_equals(mark($o['password_hash']), $_SESSION['owner']) && time() - $_SESSION['seen'] < IDLE_SECONDS) { $owner = $o; if ($a !== 'news') $_SESSION['seen'] = time(); }
         else unset($_SESSION['owner']);
     }
     $me = fn(bool $in, ?array $o) => ['loggedIn' => $in, 'token' => $_SESSION['token'], 'owner' => $in ? $o['name'] : ''] + ($in ? records() : []);
-    $a = is_string($_GET['a'] ?? null) ? $_GET['a'] : '';
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         if ($a === 'me') reply($me((bool) $owner, $owner));
         if (!$owner) stop('Please log in', 401);
         session_write_close();
         if ($a === 'file') sendFile();
+        if ($a === 'news') reply(records()); /* asked every minute, so it does not keep the login open */
         stop('Not found', 404);
     }
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') stop('Not found', 404);
@@ -361,6 +412,7 @@ try {
 
     $actions = [
         'worker' => saveWorker(...), 'client' => saveClient(...), 'supply' => supply(...), 'end' => endSupply(...), 'need' => setNeed(...),
+        'link' => newLink(...), 'removeLink' => removeLink(...),
         'removeWorker' => fn() => removeRecord('workers', 'W'), 'removeClient' => fn() => removeRecord('clients', 'C'),
     ];
     $do = $actions[$a] ?? stop('Not found', 404);
